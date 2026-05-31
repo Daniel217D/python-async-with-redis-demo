@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 
 from redis.asyncio import Redis
@@ -10,6 +11,12 @@ RESULT_PREFIX = "task_result:"
 WORKER_NAME = os.getenv("WORKER_NAME", "worker_double")
 OPERATION_NAME = os.getenv("OPERATION_NAME", "double")
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger(WORKER_NAME)
+
 
 def calculate_result(x: float | int) -> float | int:
     return x * 2
@@ -17,9 +24,10 @@ def calculate_result(x: float | int) -> float | int:
 
 async def process_tasks():
     redis = Redis.from_url(REDIS_URL, decode_responses=True)
-    print(
-        f"{WORKER_NAME} started and waiting for tasks in queue '{TASKS_QUEUE}'...",
-        flush=True,
+    logger.info(
+        "Worker started and waiting for tasks queue=%s operation=%s",
+        TASKS_QUEUE,
+        OPERATION_NAME,
     )
 
     try:
@@ -32,17 +40,24 @@ async def process_tasks():
                 result = calculate_result(x)
 
                 await redis.set(f"{RESULT_PREFIX}{task_id}", json.dumps(result))
-                print(
-                    f"{WORKER_NAME} processed {OPERATION_NAME} task {task_id}: x={x}, result={result}",
-                    flush=True,
+                logger.info(
+                    "Processed task task_id=%s queue=%s operation=%s x=%s result=%s",
+                    task_id,
+                    TASKS_QUEUE,
+                    OPERATION_NAME,
+                    x,
+                    result,
                 )
             except (KeyError, TypeError, json.JSONDecodeError) as error:
-                print(
-                    f"{WORKER_NAME} skipped invalid task payload: {raw_task}. Error: {error}",
-                    flush=True,
+                logger.warning(
+                    "Skipped invalid task payload queue=%s payload=%s error=%s",
+                    TASKS_QUEUE,
+                    raw_task,
+                    error,
                 )
     finally:
         await redis.aclose()
+        logger.info("Worker Redis connection closed")
 
 
 if __name__ == "__main__":
