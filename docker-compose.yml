@@ -17,10 +17,24 @@ services:
     depends_on:
       - redis
 
-  worker:
+  worker_double:
     build:
-      context: ./worker
+      context: ./worker_double
     environment:
       REDIS_URL: redis://redis:6379/0
+      TASKS_QUEUE: tasks:double
+      WORKER_NAME: worker_double
+      OPERATION_NAME: double
+    depends_on:
+      - redis
+
+  worker_square_plus_one:
+    build:
+      context: ./worker_square_plus_one
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      TASKS_QUEUE: tasks:square_plus_one
+      WORKER_NAME: worker_square_plus_one
+      OPERATION_NAME: square_plus_one
     depends_on:
       - redis

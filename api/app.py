@@ -10,8 +10,9 @@ from pydantic import BaseModel
 from redis.asyncio import Redis
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
-TASKS_QUEUE = "tasks"
 RESULT_PREFIX = "task_result:"
+DOUBLE_QUEUE = "tasks:double"
+SQUARE_PLUS_ONE_QUEUE = "tasks:square_plus_one"
 
 
 class TaskCreate(BaseModel):
@@ -30,12 +31,21 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 
-@app.post("/tasks")
-async def create_task(payload: TaskCreate):
+async def enqueue_task(redis: Redis, queue_name: str, x: float | int):
     task_id = str(uuid.uuid4())
-    task = {"task_id": task_id, "x": payload.x}
-    await app.state.redis.rpush(TASKS_QUEUE, json.dumps(task))
+    task = {"task_id": task_id, "x": x}
+    await redis.rpush(queue_name, json.dumps(task))
     return {"task_id": task_id, "status": "queued"}
+
+
+@app.post("/tasks/double")
+async def create_double_task(payload: TaskCreate):
+    return await enqueue_task(app.state.redis, DOUBLE_QUEUE, payload.x)
+
+
+@app.post("/tasks/square-plus-one")
+async def create_square_plus_one_task(payload: TaskCreate):
+    return await enqueue_task(app.state.redis, SQUARE_PLUS_ONE_QUEUE, payload.x)
 
 
 @app.get("/tasks/{task_id}")

@@ -5,13 +5,22 @@ import os
 from redis.asyncio import Redis
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
-TASKS_QUEUE = "tasks"
+TASKS_QUEUE = os.getenv("TASKS_QUEUE", "tasks:double")
 RESULT_PREFIX = "task_result:"
+WORKER_NAME = os.getenv("WORKER_NAME", "worker_double")
+OPERATION_NAME = os.getenv("OPERATION_NAME", "double")
+
+
+def calculate_result(x: float | int) -> float | int:
+    return x * 2
 
 
 async def process_tasks():
     redis = Redis.from_url(REDIS_URL, decode_responses=True)
-    print("Worker started and waiting for tasks...", flush=True)
+    print(
+        f"{WORKER_NAME} started and waiting for tasks in queue '{TASKS_QUEUE}'...",
+        flush=True,
+    )
 
     try:
         while True:
@@ -20,13 +29,16 @@ async def process_tasks():
                 task = json.loads(raw_task)
                 task_id = task["task_id"]
                 x = task["x"]
-                result = x * 2
+                result = calculate_result(x)
 
                 await redis.set(f"{RESULT_PREFIX}{task_id}", json.dumps(result))
-                print(f"Processed task {task_id}: x={x}, result={result}", flush=True)
+                print(
+                    f"{WORKER_NAME} processed {OPERATION_NAME} task {task_id}: x={x}, result={result}",
+                    flush=True,
+                )
             except (KeyError, TypeError, json.JSONDecodeError) as error:
                 print(
-                    f"Skipped invalid task payload: {raw_task}. Error: {error}",
+                    f"{WORKER_NAME} skipped invalid task payload: {raw_task}. Error: {error}",
                     flush=True,
                 )
     finally:
