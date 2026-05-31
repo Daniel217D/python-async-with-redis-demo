@@ -3,7 +3,10 @@
 Минимальная демка общения нескольких Python-приложений через Redis в Docker:
 
 - `api` — FastAPI-приложение, которое принимает задачи и отдает результаты.
+- `alloy` — собирает логи Docker-контейнеров и отправляет их в Loki.
 - `frontend` — легкая HTML-страница для запуска задач из браузера.
+- `grafana` — UI для просмотра логов.
+- `loki` — хранилище логов.
 - `worker_double` — отдельный worker для задачи `x * 2`.
 - `worker_square_plus_one` — отдельный worker для задачи `x^2 + 1`.
 - `redis` — очередь и хранилище результатов.
@@ -19,6 +22,10 @@ API будет доступен на порту из `.env`:
 ```env
 API_PORT=8000
 FRONTEND_PORT=8080
+GRAFANA_ADMIN_PASSWORD=admin
+GRAFANA_ADMIN_USER=admin
+GRAFANA_PORT=3000
+LOKI_PORT=3100
 REDIS_PORT=6379
 ```
 
@@ -26,6 +33,25 @@ REDIS_PORT=6379
 
 ```text
 http://localhost:8080
+```
+
+Grafana будет доступна по адресу:
+
+```text
+http://localhost:3000
+```
+
+Логин по умолчанию:
+
+```text
+admin / admin
+```
+
+Эти значения вынесены в `.env`:
+
+```env
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=admin
 ```
 
 ## Пример создания задачи для `worker_double`
@@ -93,12 +119,39 @@ curl -X POST http://localhost:8000/tasks/double \
 - кнопка `Run x² + 1`
 - автоматический опрос статуса задачи до получения результата
 
+## Просмотр логов
+
+После запуска:
+
+1. Открой `http://localhost:3000`
+2. Войди как `admin / admin`
+3. Перейди в `Explore`
+4. Выбери источник данных `Loki`
+5. Пример запроса:
+
+```logql
+{job="docker"}
+```
+
+Пример для логов API:
+
+```logql
+{container=~".*api.*"}
+```
+
+Пример для логов worker'а:
+
+```logql
+{container=~".*worker_double.*"}
+```
+
 ## Структура
 
 ```text
 .
 ├── .env
 ├── README.md
+├── alloy-config.alloy
 ├── api
 │   ├── app.py
 │   ├── Dockerfile
@@ -107,6 +160,8 @@ curl -X POST http://localhost:8000/tasks/double \
 ├── frontend
 │   ├── Dockerfile
 │   └── index.html
+├── grafana
+│   └── provisioning
 ├── worker_double
 │   ├── Dockerfile
 │   ├── requirements.txt
