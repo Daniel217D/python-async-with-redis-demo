@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Redis Tasks Demo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5efe6;
+      --panel: #fffaf3;
+      --ink: #1d1d1f;
+      --muted: #6c6a67;
+      --line: #d8cfc2;
+      --accent: #b4552d;
+      --accent-dark: #8f3f1e;
+      --accent-soft: #f2d6c8;
+      --success: #245c3f;
+      --warning: #8b5e00;
+      --shadow: 0 18px 50px rgba(69, 39, 21, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at top left, rgba(180, 85, 45, 0.18), transparent 28%),
+        radial-gradient(circle at bottom right, rgba(36, 92, 63, 0.16), transparent 30%),
+        linear-gradient(135deg, #f7f1e8, #efe3d2);
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    .card {
+      width: min(100%, 720px);
+      background: var(--panel);
+      border: 1px solid rgba(216, 207, 194, 0.9);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .hero {
+      padding: 28px 28px 18px;
+      background:
+        linear-gradient(135deg, rgba(180, 85, 45, 0.12), transparent 55%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0));
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(2rem, 4vw, 3rem);
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .content {
+      padding: 22px 28px 28px;
+      display: grid;
+      gap: 18px;
+    }
+
+    .row {
+      display: grid;
+      gap: 12px;
+    }
+
+    label {
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+
+    input {
+      width: 100%;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      font: inherit;
+      font-size: 1rem;
+      background: #fff;
+    }
+
+    .actions {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 16px;
+      padding: 14px 18px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.18s ease, opacity 0.18s ease, background 0.18s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+      transform: none;
+    }
+
+    .primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .secondary {
+      background: var(--accent-soft);
+      color: var(--ink);
+    }
+
+    .result {
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 18px;
+      background: rgba(255, 255, 255, 0.75);
+      min-height: 180px;
+    }
+
+    .meta {
+      display: grid;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      background: #efe7dc;
+      color: var(--ink);
+    }
+
+    .pill.processing {
+      background: #f6e8c2;
+      color: var(--warning);
+    }
+
+    .pill.done {
+      background: #dbeee3;
+      color: var(--success);
+    }
+
+    .pill.error {
+      background: #f4d7d5;
+      color: #8f2620;
+    }
+
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.95rem;
+      color: #2c2b29;
+    }
+
+    .hint {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <section class="hero">
+      <h1>Redis Task Playground</h1>
+      <p>Enter a number, choose a worker, and watch the result come back from the API through Redis.</p>
+    </section>
+
+    <section class="content">
+      <div class="row">
+        <label for="number-input">Number</label>
+        <input id="number-input" type="number" step="any" placeholder="For example: 21" value="21">
+      </div>
+
+      <div class="actions">
+        <button id="double-btn" class="primary" type="button">Run x * 2</button>
+        <button id="square-btn" class="secondary" type="button">Run x² + 1</button>
+      </div>
+
+      <p class="hint">The page will create a task, then poll `/tasks/{task_id}` until the result is ready.</p>
+
+      <section class="result">
+        <div class="meta">
+          <span id="status-pill" class="pill">idle</span>
+          <strong id="task-label">Task ID: not created yet</strong>
+        </div>
+        <pre id="output">Waiting for your first request.</pre>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const API_BASE = "http://localhost:8000";
+    const numberInput = document.getElementById("number-input");
+    const doubleBtn = document.getElementById("double-btn");
+    const squareBtn = document.getElementById("square-btn");
+    const statusPill = document.getElementById("status-pill");
+    const taskLabel = document.getElementById("task-label");
+    const output = document.getElementById("output");
+
+    let pollTimer = null;
+
+    function setButtonsDisabled(disabled) {
+      doubleBtn.disabled = disabled;
+      squareBtn.disabled = disabled;
+    }
+
+    function setStatus(status, extraClass = "") {
+      statusPill.className = "pill";
+      if (extraClass) {
+        statusPill.classList.add(extraClass);
+      }
+      statusPill.textContent = status;
+    }
+
+    function setOutput(value) {
+      output.textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    }
+
+    async function pollTask(taskId) {
+      if (pollTimer) {
+        clearTimeout(pollTimer);
+      }
+
+      try {
+        const response = await fetch(`${API_BASE}/tasks/${taskId}`);
+        const data = await response.json();
+
+        taskLabel.textContent = `Task ID: ${taskId}`;
+        setOutput(data);
+
+        if (data.status === "done") {
+          setStatus("done", "done");
+          setButtonsDisabled(false);
+          return;
+        }
+
+        setStatus("processing", "processing");
+        pollTimer = setTimeout(() => pollTask(taskId), 800);
+      } catch (error) {
+        setStatus("error", "error");
+        setOutput({ detail: "Failed to poll task status.", error: String(error) });
+        setButtonsDisabled(false);
+      }
+    }
+
+    async function createTask(path) {
+      const value = numberInput.value.trim();
+      if (value === "") {
+        setStatus("error", "error");
+        setOutput({ detail: "Please enter a number." });
+        return;
+      }
+
+      setButtonsDisabled(true);
+      setStatus("queued");
+      taskLabel.textContent = "Task ID: creating...";
+      setOutput("Sending task to API...");
+
+      try {
+        const response = await fetch(`${API_BASE}${path}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ x: Number(value) })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          setStatus("error", "error");
+          setOutput(data);
+          setButtonsDisabled(false);
+          taskLabel.textContent = "Task ID: not created";
+          return;
+        }
+
+        setStatus("queued");
+        taskLabel.textContent = `Task ID: ${data.task_id}`;
+        setOutput(data);
+        await pollTask(data.task_id);
+      } catch (error) {
+        setStatus("error", "error");
+        setOutput({ detail: "Failed to create task.", error: String(error) });
+        taskLabel.textContent = "Task ID: not created";
+        setButtonsDisabled(false);
+      }
+    }
+
+    doubleBtn.addEventListener("click", () => createTask("/tasks/double"));
+    squareBtn.addEventListener("click", () => createTask("/tasks/square-plus-one"));
+  </script>
+</body>
+</html>
